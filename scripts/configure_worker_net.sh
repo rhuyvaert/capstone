@@ -46,7 +46,7 @@ sudo sed -i '/# BEGIN CLUSTER-HOSTS/,/# END CLUSTER-HOSTS/d' /etc/hosts
 cat <<EOF | sudo tee -a /etc/hosts > /dev/null
 
 # BEGIN CLUSTER-HOSTS
-192.168.10.1   gamerserver headnode master
+192.168.10.1   gameserver headnode master
 192.168.10.11  node01
 192.168.10.12  node02
 192.168.10.13  node03

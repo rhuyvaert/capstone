@@ -6,10 +6,12 @@ base-passwd_3.6.8_amd64.deb
 binutils-common_2.46-3ubuntu2_amd64.deb
 binutils-x86-64-linux-gnu_2.46-3ubuntu2_amd64.deb
 binutils_2.46-3ubuntu2_amd64.deb
+bridge-utils_1.7.1-4ubuntu3_amd64.deb
 build-essential_12.12ubuntu2.26.04.2_amd64.deb
 bzip2_1.0.8-6ubuntu0.1_amd64.deb
 cdebconf_0.280ubuntu1_amd64.deb
 chrony_4.8-2ubuntu1_amd64.deb
+containerd_2.2.2-0ubuntu1.2_amd64.deb
 coreutils-from-uutils_0.0.0~ubuntu25_all.deb
 cpp-15-x86-64-linux-gnu_15.2.0-16ubuntu1_amd64.deb
 cpp-15_15.2.0-16ubuntu1_amd64.deb
@@ -19,6 +21,9 @@ cpp-x86-64-linux-gnu_4%3a15.2.0-5ubuntu1_amd64.deb
 cpp_4%3a15.2.0-5ubuntu1_amd64.deb
 debconf_1.5.92_all.deb
 debianutils_5.23.2build1_amd64.deb
+dns-root-data_2025080400build1_all.deb
+dnsmasq-base_2.92-1ubuntu0.5_amd64.deb
+docker.io_29.1.3-0ubuntu4.1_amd64.deb
 dpkg-dev_1.23.7ubuntu1_all.deb
 dpkg_1.23.7ubuntu1_amd64.deb
 freeipmi-common_1.6.16-1ubuntu0.2_all.deb
@@ -247,10 +252,12 @@ patch_2.8-2build1_amd64.deb
 perl-base_5.40.1-7ubuntu0.3_amd64.deb
 perl-modules-5.40_5.40.1-7ubuntu0.3_all.deb
 perl_5.40.1-7ubuntu0.3_amd64.deb
+pigz_2.8-1build1_amd64.deb
 procps_2%3a4.0.4-9ubuntu1_amd64.deb
 readline-common_8.3-4_all.deb
 rpcbind_1.2.7-1build2_amd64.deb
 rpcsvc-proto_1.4.3-1build1_amd64.deb
+runc_1.4.0-0ubuntu1_amd64.deb
 rust-coreutils_0.10.0-1ubuntu2~26.04.1_amd64.deb
 sensible-utils_0.0.26build1_all.deb
 slurm-client_25.11.2-1ubuntu2_amd64.deb
@@ -268,6 +275,7 @@ sysbench_1.0.20+ds-7build2_amd64.deb
 systemd-standalone-sysusers_259.5-0ubuntu3.4_amd64.deb
 systemd_259.5-0ubuntu3.4_amd64.deb
 tar_1.35+dfsg-4ubuntu0.4_amd64.deb
+ubuntu-fan_0.12.17_all.deb
 ucf_3.0052ubuntu1_all.deb
 xz-utils_5.8.3-1_amd64.deb
 zlib1g-dev_1%3a1.3.dfsg+really1.3.1-1ubuntu3.1_amd64.deb

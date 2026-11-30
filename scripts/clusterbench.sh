@@ -7,9 +7,9 @@
 #				summary		display min/med/max test results
 #				order		reorder the nodes by speed
 #				--quick		quick smoke/breadth test
-
+ 
 set -uo pipefail
-
+ 
 # ------------- Global Variables ----------------
 DATA="${DATA_DIR:-/data}"
 HOST="$(hostname -s)"
@@ -34,11 +34,11 @@ else
       "${TUNE_NBS:=128 192 256 384}" "${TUNE_POLS:=cores prop leave1 one}" "${TUNE_PQS:=auto thin mid}" "${TUNE_BCASTS:=0 1 2 3 4 5}" "${TUNE_DEPTHS:=0 1}"
 fi
 : "${MEM_FRAC:=0.8}" "${DEFAULT_NB:=192}"
-
+ 
 # mpi and library path
 export PATH="/apps/openmpi/bin:$PATH"
 export LD_LIBRARY_PATH="/apps/openmpi/lib:/apps/openblas/lib:${LD_LIBRARY_PATH:-}"
-
+ 
 # --------------- Helper Functions ---------------------------------
 say() { echo "[$(date +%H:%M:%S)] $*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -48,7 +48,7 @@ rec() {
 }
 setstate() { sed -i "/^$1=/d" "$STATE" 2> /dev/null; echo "$1=$2" >> "$STATE"; }
 rsh() { local n=$1; shift; if [ "$n" = "$HOST" ]; then sh -c "$*"; else ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$n" "$@"; fi; }
-
+ 
 declare -A CORES MEMKB AVAILKB
 load_facts() {
     local n
@@ -56,7 +56,7 @@ load_facts() {
         read -r "CORES[$n]" "MEMKB[$n]" "AVAILKB[$n]" _ <<< "$(rsh "$n" "lscpu -p=CORE,SOCKET | grep -v '^#' | sort -u | wc -l; awk '/^MemTotal:/{print \$2}' /proc/meminfo; awk '/^MemAvailable:/{print \$2}' /proc/meminfo; echo" 2> /dev/null | tr '\n' ' ')"
     done
 }
-
+ 
 # parse results CSV file for each node and find max perf info
 rnode() {
     local f="$DATA/results/${1}_results.csv"
@@ -66,7 +66,7 @@ rnode() {
              !old && $3=="A7" && $4=="maxN" && $5=="gflops" && $6!="" {print $6}' "$f" \
         | sort -n | awk '{a[NR]=$1} END{if (NR) print (NR%2) ? a[(NR+1)/2] : (a[NR/2] + a[NR/2+1])/2}'
 }
-
+ 
 # parse results CSV file for each node and find median perf info
 a3_median() {
     local f="$DATA/results/${1}_results.csv"
@@ -76,12 +76,12 @@ a3_median() {
              !old && $3=="A3" && $4=="threads=" t && $5=="events_per_sec" {print $6}' "$f" \
         | sort -n | awk '{a[NR]=$1} END{if (NR) print (NR%2) ? a[(NR+1)/2] : (a[NR/2] + a[NR/2+1])/2}'
 }
-
+ 
 # reorder the nodes based on speed(fastest-slowest)
 order_nodes() {
     ORDER="$(for n in $WORKERS; do r="$(rnode "$n")"; echo "${r:-0} $n"; done | sort -rn | awk '{print $2}' | tr '\n' ' ')"
 }
-
+ 
 # modify nodes for the test
 config_nodes() {
     local l="$1" rev=0 k list
@@ -94,7 +94,7 @@ config_nodes() {
         *) die "unknown configuration '$1'" ;;
     esac
 }
-
+ 
 # restore default configurations of test
 default_cfgs() {
     local k n=0 out=""
@@ -104,7 +104,7 @@ default_cfgs() {
     for (( k = 1; k <= n; k++ )); do out="$out h$k"; done
     echo $out
 }
-
+ 
 # check how many cores will be available for the test
 plan_ranks() {
     local nodes="$1" pol="$2" n c r fr=0 fc=1 out=""
@@ -124,11 +124,11 @@ plan_ranks() {
     done
     echo $out
 }
-
+ 
 # validate the ranks/cores and grid size to be used by the HPL/MPI test
 total_ranks() { local e n r t R=0; for e in $(plan_ranks "$1" "$2"); do IFS=: read -r n r t <<< "$e"; R=$(( R + r )); done; echo "$R"; }
 grid_mode() { awk -v r="$1" -v m="$2" 'BEGIN{p = int(sqrt(r)); while (r%p) p--; if (m == "thin") p = 1; else if (m == "mid") { q = p - 1; while (q > 1 && r%q) q--; if (q >= 1) p = q }; print p, r/p}'; }
-
+ 
 # check and verify max n size for cluster/subcluster being tested
 nmax_for_plan() {
     local plan e n r t R=0 best=0 v
@@ -142,13 +142,13 @@ nmax_for_plan() {
     [ "$NCAP" -gt 0 ] && [ "$best" -gt "$NCAP" ] && best="$NCAP"
     echo $(( best / $3 * $3 ))
 }
-
+ 
 load_tuned() {
     TUNED_NB="$DEFAULT_NB"; TUNED_POL=cores; TUNED_PQ=auto; TUNED_BC=1; TUNED_DP=1
     [ -f "$STATE" ] && . "$STATE" 2> /dev/null
     TUNED_NB="${TUNED_NB:-$DEFAULT_NB}"; TUNED_POL="${TUNED_POL:-cores}"; TUNED_PQ="${TUNED_PQ:-auto}"; TUNED_BC="${TUNED_BC:-1}"; TUNED_DP="${TUNED_DP:-1}"
 }
-
+ 
 hpl_dat() {
     cat <<EOF
 HPLinpack benchmark input file
@@ -184,7 +184,7 @@ $6            DEPTHs
 8            memory alignment
 EOF
 }
-
+ 
 # Computers go testing now
 # -------------- Main ---------------
 GF=""; RUN_T0=0; RUN_T1=0; RUNNO=0
@@ -220,7 +220,7 @@ run_hpl_c() {
     fi
     rm -rf "$work"; sleep "$REST"
 }
-
+ 
 step_c1() {
     local cfgs="${*:-$(default_cfgs scaling)}" run c nodes n k v sa known ctx out eff
     for run in $(seq "$C_RUNS"); do
@@ -239,7 +239,7 @@ step_c1() {
         done
     done
 }
-
+ 
 step_c2() {
     local cfgs="${*:-$(default_cfgs singles)}" run c nodes n nb nm
     load_tuned; nb="$TUNED_NB"; n=$(( N_FIX / nb * nb ))
@@ -253,7 +253,7 @@ step_c2() {
         done
     done
 }
-
+ 
 step_c3() {
     local cfgs="${*:-$(default_cfgs scaling)}" run c nodes n nb
     load_tuned; nb="$TUNED_NB"
@@ -264,18 +264,117 @@ step_c3() {
         done
     done
 }
-
-step_c4() {
-    load_tuned
-    say "C4: Full cluster tuning pipeline initialized."
-    # (Tuning stages embedded here...)
+ 
+netsample() {  # netsample IFACE OUTFILE STOPFILE  -> one line per second of byte counters (runs on each node during C5)
+    local i=$1 out=$2 stop=$3
+    echo "epoch,rx_bytes,tx_bytes" > "$out"
+    while [ ! -e "$stop" ]; do
+        echo "$(date +%s),$(cat "/sys/class/net/$i/statistics/rx_bytes"),$(cat "/sys/class/net/$i/statistics/tx_bytes")" >> "$out"
+        sleep 1
+    done
 }
-
-step_c5() {
-    say "C5: Network profiling during HPL execution."
+iface_of() {  # the interface holding the cluster address on a node
+    rsh "$1" "ip -o -4 addr 2> /dev/null | awk '/192\\.168\\.10\\./{print \$2; exit}'" 2> /dev/null
 }
-
+ 
+tune_stage() {  # tune_stage NAME VAR "candidates"  -> runs each candidate with the other settings fixed, keeps the best
+    local name=$1 var=$2 cands=$3 rep v nb pol pq bc dp n nm best="" bv=0 m g uniq=""
+    declare -A S K SEEN
+    if [ "$var" = pq ]; then   # drop grid modes that give the same P x Q
+        for v in $cands; do
+            g="$(grid_mode "$(total_ranks "$TUNE_NODES" "$CUR_POL")" "$v")"
+            [ -n "${SEEN[$g]:-}" ] && continue; SEEN[$g]=1; uniq="$uniq $v"
+        done
+        cands="$uniq"
+    fi
+    say "C4 stage '$name': $cands"
+    for rep in $(seq "$TUNE_REPS"); do
+        for v in $cands; do
+            nb=$CUR_NB; pol=$CUR_POL; pq=$CUR_PQ; bc=$CUR_BC; dp=$CUR_DP
+            case $var in nb) nb=$v ;; pol) pol=$v ;; pq) pq=$v ;; bc) bc=$v ;; dp) dp=$v ;; esac
+            n=$(( TUNE_N / nb * nb ))
+            nm="$(nmax_for_plan "$TUNE_NODES" "$pol" "$nb")"
+            [ "$nm" -ge "$n" ] || { say "  skipping $name=$v: N=$n does not fit (largest $nm)"; continue; }
+            run_hpl_c C4 "$name=$v" "$TUNE_NODES" "$pol" "$n" "$nb" "$pq" "$bc" "$dp"
+            [ -n "$GF" ] && { S[$v]="$(awk -v a="${S[$v]:-0}" -v b="$GF" 'BEGIN{print a+b}')"; K[$v]=$(( ${K[$v]:-0} + 1 )); }
+        done
+    done
+    for v in $cands; do
+        [ "${K[$v]:-0}" -gt 0 ] || continue
+        m="$(awk -v s="${S[$v]}" -v k="${K[$v]}" 'BEGIN{printf "%.3f", s/k}')"
+        say "  $name=$v mean $m GFLOPS"
+        awk -v a="$m" -v b="$bv" 'BEGIN{exit !(a > b)}' && { bv="$m"; best="$v"; }
+    done
+    if [ -z "$best" ]; then say "  no valid result in stage '$name': keeping the current value"; return; fi
+    case $var in nb) CUR_NB=$best ;; pol) CUR_POL=$best ;; pq) CUR_PQ=$best ;; bc) CUR_BC=$best ;; dp) CUR_DP=$best ;; esac
+    rec C4 "stage_$name" best_value "$best" setting "mean $bv GFLOPS"
+    say "  -> best $name: $best"
+}
+ 
+step_c4() {  # heterogeneous tuning on the full cluster, one setting at a time, then a subset study
+    local nw=0 n k rep c nodes nb nm m best="" bv=0
+    declare -A S K
+    for n in $WORKERS; do nw=$(( nw + 1 )); done
+    TUNE_NODES="$(config_nodes "h$nw")"; TUNE_N="$N_TUNE"
+    CUR_NB="$DEFAULT_NB"; CUR_POL=cores; CUR_PQ=auto; CUR_BC=1; CUR_DP=1
+    say "C4: tuning on the full cluster ($TUNE_NODES) at N about $TUNE_N, $TUNE_REPS runs per setting"
+    tune_stage nb     nb  "$TUNE_NBS";     setstate TUNED_NB  "$CUR_NB"
+    tune_stage policy pol "$TUNE_POLS";    setstate TUNED_POL "$CUR_POL"
+    tune_stage pq     pq  "$TUNE_PQS";     setstate TUNED_PQ  "$CUR_PQ"
+    tune_stage bcast  bc  "$TUNE_BCASTS";  setstate TUNED_BC  "$CUR_BC"
+    tune_stage depth  dp  "$TUNE_DEPTHS";  setstate TUNED_DP  "$CUR_DP"
+    say "C4 tuned: NB=$CUR_NB policy=$CUR_POL pq=$CUR_PQ bcast=$CUR_BC depth=$CUR_DP (saved in $STATE; C2 and C3 will use it)"
+ 
+    nb="$CUR_NB"
+    say "C4 subset study: does each extra node help? (the head alone, then the head plus 1..$nw workers)"
+    for rep in $(seq "$TUNE_REPS"); do
+        for c in only:$HOST $(for (( k = 1; k <= nw; k++ )); do echo "h$k"; done); do
+            nodes="$(config_nodes "$c")"; m=$(( TUNE_N / nb * nb ))
+            nm="$(nmax_for_plan "$nodes" "$CUR_POL" "$nb")"; [ "$nm" -ge "$m" ] || continue
+            run_hpl_c C4 "subset_$c" "$nodes" "$CUR_POL" "$m" "$nb" "$CUR_PQ" "$CUR_BC" "$CUR_DP"
+            [ -n "$GF" ] && { S[$c]="$(awk -v a="${S[$c]:-0}" -v b="$GF" 'BEGIN{print a+b}')"; K[$c]=$(( ${K[$c]:-0} + 1 )); }
+        done
+    done
+    for c in only:$HOST $(for (( k = 1; k <= nw; k++ )); do echo "h$k"; done); do
+        [ "${K[$c]:-0}" -gt 0 ] || continue
+        m="$(awk -v s="${S[$c]}" -v k="${K[$c]}" 'BEGIN{printf "%.3f", s/k}')"
+        say "  subset $c: mean $m GFLOPS"
+        awk -v a="$m" -v b="$bv" 'BEGIN{exit !(a > b)}' && { bv="$m"; best="$c"; }
+    done
+    [ -n "$best" ] && { rec C4 subset_study best_subset "$best" config "mean $bv GFLOPS"; say "C4: best subset is $best ($bv GFLOPS)"; }
+}
+ 
+step_c5() {  # network load during a full-cluster HPL run, sampled on every node
+    local cfg="${1:-h$(wc -w <<< "$WORKERS")}" nodes nb n nn stop f r ifc pr pt mr mt
+    load_tuned; nodes="$(config_nodes "$cfg")"; nb="$TUNED_NB"
+    n="$(nmax_for_plan "$nodes" "$TUNED_POL" "$nb")"
+    stop="$RUNS_DIR/net_${RUNID}.stop"; rm -f "$stop"
+    for nn in $nodes; do
+        ifc="$(iface_of "$nn")"
+        [ -n "$ifc" ] || { say "WARNING: no cluster NIC found on $nn, not sampled"; continue; }
+        rsh "$nn" "setsid -f bash $SELF netsample $ifc $RUNS_DIR/net_${RUNID}_$nn.csv $stop > /dev/null 2>&1 < /dev/null"
+    done
+    sleep 3
+    run_hpl_c C5 "$cfg" "$nodes" "$TUNED_POL" "$n" "$nb" "$TUNED_PQ" "$TUNED_BC" "$TUNED_DP"
+    touch "$stop"; sleep 3
+    for nn in $nodes; do
+        f="$RUNS_DIR/net_${RUNID}_$nn.csv"; [ -s "$f" ] || continue
+        read -r r <<< "$(awk -F, -v t0="$RUN_T0" -v t1="$RUN_T1" 'NR > 1 {
+            if (NR > 2 && $1 > pe) { rx = ($2 - prx)*8/1e6/($1 - pe); tx = ($3 - ptx)*8/1e6/($1 - pe)
+                if ($1 >= t0 && $1 <= t1) { k++; sr += rx; st += tx; if (rx > mr) mr = rx; if (tx > mt) mt = tx } }
+            pe = $1; prx = $2; ptx = $3 }
+            END { printf "%.0f %.0f %.0f %.0f", mr, mt, (k ? sr/k : 0), (k ? st/k : 0) }' "$f" | tr ' ' ',')"
+        IFS=, read -r pr pt mr mt <<< "$r"
+        rec C5 "$cfg:$nn" peak_rx "$pr" Mbit/s "usable gigabit is about 940"
+        rec C5 "$cfg:$nn" peak_tx "$pt" Mbit/s
+        rec C5 "$cfg:$nn" mean_rx "$mr" Mbit/s "mean over the HPL run"
+        rec C5 "$cfg:$nn" mean_tx "$mt" Mbit/s "mean over the HPL run"
+        say "C5 $nn: peak rx/tx $pr/$pt Mbit/s, mean $mr/$mt Mbit/s (940 = line rate)"
+    done
+}
+ 
 cmd="${1:-}"; shift || true
+[ "$cmd" = netsample ] && { netsample "$@"; exit $?; }
 load_facts; order_nodes
 case "$cmd" in
     c1|c2|c3|c4|c5) "step_$cmd" "$@" ;;

@@ -1,8 +1,3 @@
 MS Name/IP address         Stratum Poll Reach LastRx Last sample               
 ===============================================================================
-^- gameserver                    3   7   377     4   +442us[ +442us] +/-   41ms
-^+ ntp-nts-2.ps5.canonical.>     2  10   377   555  +1385us[+1747us] +/-   55ms
-^+ ntp-nts-3.ps5.canonical.>     2  10   377    86  +1498us[+1498us] +/-   54ms
-^* ntp-nts-2.ps6.canonical.>     2  10   377   348  -1626us[-1259us] +/-   44ms
-^? ntp-nts-3.ps6.canonical.>     2  10     0   80h   +313ms[ -641us] +/-   44ms
-^- ntp-nts-1.ps6.canonical.>     2  10   377   745  +1076us[+1433us] +/-   43ms
+^- gameserver                    3   6   377    35  -2531us[-2531us] +/-   42ms

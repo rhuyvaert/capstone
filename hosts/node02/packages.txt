@@ -3,6 +3,7 @@ build-essential
 chrony
 dash
 diffutils
+docker.io
 efibootmgr
 findutils
 grep

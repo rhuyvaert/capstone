@@ -1,7 +1,7 @@
 MS Name/IP address         Stratum Poll Reach LastRx Last sample               
 ===============================================================================
-^+ ntp-nts-2.ps5.canonical.>     2  10   377   387   +178us[  +25us] +/-   53ms
-^+ ntp-nts-3.ps5.canonical.>     2  10   377   347   +686us[ +686us] +/-   53ms
-^+ ntp-nts-2.ps6.canonical.>     2  10   377   550  -1626us[-1778us] +/-   43ms
-^* ntp-nts-3.ps6.canonical.>     2  10   377   385   +253us[ +100us] +/-   41ms
-^- ntp-nts-1.ps6.canonical.>     2  10   377  1011   +221us[  +71us] +/-   43ms
+^+ ntp-nts-2.ps5.canonical.>     2  10   377   217  -7463us[-7463us] +/-   60ms
+^+ ntp-nts-3.ps5.canonical.>     2  10   377   716  -6186us[-7604us] +/-   64ms
+^+ ntp-nts-2.ps6.canonical.>     2  10   377   804  +1650us[ +227us] +/-   41ms
+^* ntp-nts-3.ps6.canonical.>     2  10   377   573  +1841us[ +431us] +/-   42ms
+^- ntp-nts-1.ps6.canonical.>     2  10   377   859   -273us[-1698us] +/-   43ms

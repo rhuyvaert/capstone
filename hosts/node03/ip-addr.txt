@@ -1,3 +1,4 @@
 lo               UNKNOWN        127.0.0.1/8 ::1/128 
-enp7s0           UP             fe80::ba2a:72ff:febc:f8c6/64 
+enp7s0           UP             192.168.10.60/24 metric 1024 fe80::ba2a:72ff:febc:f8c6/64 
 enp2s0           UP             192.168.10.13/24 fe80::9e69:d3ff:feb2:9d5f/64 
+docker0          DOWN           172.17.0.1/16 

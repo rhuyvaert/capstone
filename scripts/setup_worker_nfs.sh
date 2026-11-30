@@ -85,20 +85,20 @@ fi
 # Step 7
 echo "[7/7] Verifying everything..."
 FAILS=0
-check() { 
+check() {
     local desc="$1"; shift
-    if "$@" > /dev/null 2>&1; then 
-        echo "  OK  $desc"; 
-    else 
-        echo "  FAIL  $desc"; 
-        FAILS=$((FAILS+1)); 
+    if "$@" > /dev/null 2>&1; then
+        echo "  OK  $desc";
+    else
+        echo "  FAIL  $desc";
+        FAILS=$((FAILS+1));
     fi
 }
 
 check "$CLUSTER_USER has UID?GID ${CLUSTER_UID}/${CLUSTER_GID}" test "$(id -u "$CLUSTER_USER"):$(id -g "$CLUSTER_USER")" = "${CLUSTER_UID}:${CLUSTER_GID}"
-check "/home/${CLUSTER_USER} is an NFS mount" findmt -t nfs4 "/home/${CLUSTER_USER}"
-check "/apps is an NFS mount"		      findmt -t nfs4 /apps
-check "/data is an NFS mount"		      findmt -t nfs4 /data
+check "/home/${CLUSTER_USER} is an NFS mount" findmnt -t nfs4,nfs "/home/${CLUSTER_USER}"
+check "/apps is an NFS mount"		      findmnt -t nfs4,nfs /apps
+check "/data is an NFS mount"		      findmnt -t nfs4,nfs /data
 check "showmount reaches headnode"	      timeout 15 showmount -e "$HEAD_IP"
 check "$CLUSTER_USER can write to /data"      bash -c "runuser -u $CLUSTER_USER -- touch /data/.wtest_\$(hostname) && rm -f /data/.wtest_\$(hostname)"
 check "/apps is read-only"		      bash -c "! runuser -u $CLUSTER_USER -- touch /apps/.wtest 2>/dev/null"
@@ -108,7 +108,7 @@ echo "Time sync status:"
 chronyc sources 2> /dev/null || true
 
 echo
-if ["$FAILS" -eq 0 ]; then
+if [ "$FAILS" -eq 0 ]; then
     echo "--- Worker $(hostname) NFS/cluster setup complete: all checks passed ---"
 else
     echo "--- Setup finished with $FAILS failed checks, review the FAIL lines above ---"

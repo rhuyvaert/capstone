@@ -3,13 +3,13 @@
 # Command file for Beowulf Cluster Benchmarks
 # Usage:
 #   ./cluster.sh check                 	delegates to check_node.sh
-#   		 b                     	runs series_b.sh
-#   		 c                     	runs series_c.sh
-#		 cs			runs slurm version of series c tests
+#   		 b                     	runs series b tests (netbench.sh)
+#   		 c                     	runs series c tests (clusterbench.sh)
+#		 cs			runs series c with slurm (slurm_clusterbench.sh)
+#		 e			runs series e tests (energybench.sh)
 #                start [--quick] b    	runs in background
 #                status | stop | tail	checks status of background testing
 #		 build-osu FILE		run once to build the osu microbenchmark
-
 set -uo pipefail
 
 DATA="${DATA_DIR:-/data}"
@@ -101,6 +101,9 @@ case "$cmd" in
     check|b|c|cs)
         run_modular "$cmd" "$@"
 	;;
+    e)  # Series E needs you at the terminal (meters, plugs, power buttons), so it runs in the foreground
+        exec bash "$DIR/energybench.sh" $QUICK_ARG "${@:-check}"
+        ;;
     build-osu)
 	build_osu "$@"
 	exit 0
@@ -110,7 +113,7 @@ case "$cmd" in
     stop)   stop; exit 0 ;;
     tail)   tail_log; exit 0 ;;
     "" | -h | --help)
-        echo "Usage: $0 {check|b|c|cs|start|status|stop|tail}   (cs = Series C through Slurm)"
+        echo "Usage: $0 {check|b|c|cs|e|start|status|stop|tail}   (cs = Series C through Slurm, e = Series E power: ./cluster.sh e e12|e3|e4|report ...)"
         exit 0
         ;;
     *) die "Unknown command '$cmd'" ;;

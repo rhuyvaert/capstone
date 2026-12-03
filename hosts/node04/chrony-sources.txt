@@ -1,3 +1,3 @@
 MS Name/IP address         Stratum Poll Reach LastRx Last sample               
 ===============================================================================
-^- gameserver                    3   6   377    29   +480ms[ +480ms] +/-   42ms
+^- gameserver                    3   6   377     7    -80ms[  -80ms] +/-   42ms

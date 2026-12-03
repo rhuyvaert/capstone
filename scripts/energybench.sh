@@ -10,6 +10,8 @@
 #   ./energybench.sh e3  [CONFIG...]     full-cluster HPL (C2 and C3 sizes) with both meters: head meter + cluster meter.
 #                                        Default configs: the head alone, all workers, head + all workers.
 #   ./energybench.sh e4  [NODE...]       boot time from power-on to ready (NFS mounted, ssh answering), E4_REPS times each
+#   ./energybench.sh wolcheck             wake-on-LAN readiness of every worker (MAC, USB or internal NIC, Wake-on flag)
+#   ./energybench.sh woltest NODE         shut one node down and wake it by magic packet: does it come back by itself?
 #   ./energybench.sh report e1|e2|e3|e4  median, min and max per case (e3 adds ratios against the head alone)
 #   ./energybench.sh --quick ...         first argument: a short smoke run
 #
@@ -53,7 +55,7 @@ else
     : "${E1_MINUTES:=30}" "${E_MIN_SECONDS:=600}" "${E2_SUSTAIN:=1200}" "${E_REPS:=3}" "${E_REPS_MAX:=1}" "${N_FIX:=16000}" "${NCAP:=0}" \
       "${SETTLE:=60}" "${REST:=30}" "${RUN_TIMEOUT:=14400}" "${E4_REPS:=3}" "${COOL_WAIT:=600}"
 fi
-: "${METER_UNIT:=kWh}" "${METER_RES:=0.01}" "${MEM_FRAC:=0.8}" "${DEFAULT_NB:=192}" "${COOL_MARGIN:=5}" "${E4_TIMEOUT:=600}" "${E4_MOUNTS:=/home /apps /data}"
+: "${METER_UNIT:=kWh}" "${METER_RES:=0.01}" "${MEM_FRAC:=0.8}" "${DEFAULT_NB:=192}" "${COOL_MARGIN:=5}" "${E4_TIMEOUT:=600}" "${E4_MOUNTS:=/home/clusteruser /apps /data}"
 : "${E_DEVICES:=$HOST $WORKERS switch}" "${E3_CONFIGS:=only:$HOST w$NW h$NW}"
 METER_CMD_HEAD="${METER_CMD_HEAD:-}"; METER_CMD_CLUSTER="${METER_CMD_CLUSTER:-}"
  
@@ -331,20 +333,85 @@ step_e3() {
     done
 }
  
+# ---------------------------------------------------------------- wake-on-LAN (so E4 does not need you at the power buttons)
+cluster_if() { ip -o -4 addr | awk '/192\.168\.10\./{print $2; exit}'; }
+WAKE_PICK='i=$(ip -o -4 addr | awk "/192\.168\.10\./{print \$2; exit}")
+if readlink -f /sys/class/net/$i/device 2>/dev/null | grep -q usb; then   # cluster NIC is a USB adapter: wake through the built-in port instead
+  for d in /sys/class/net/*; do n=${d##*/}; [ "$n" = "$i" ] && continue; [ -e $d/device ] || continue
+    readlink -f $d/device | grep -q usb && continue; [ -e $d/wireless ] && continue
+    [ "$(cat $d/carrier 2>/dev/null)" = 1 ] && { i=$n; break; }
+  done
+fi
+echo $i $(cat /sys/class/net/$i/address)'
+NIC_INFO='for d in /sys/class/net/*; do n=${d##*/}; [ -e $d/device ] || continue; [ -e $d/wireless ] && continue
+  b=internal; readlink -f $d/device | grep -q usb && b=USB
+  a=$(ip -o -4 addr show $n | awk "{print \$4}" | head -n 1)
+  w=$(sudo -n ethtool $n 2>/dev/null | awk "/^[[:space:]]*Wake-on:/{print \$2}"); [ -z "$w" ] && w="unreadable(needs sudo ethtool)"
+  echo "  $n mac=$(cat $d/address) bus=$b link=$(cat $d/carrier 2>/dev/null || echo ?) ip=${a:-none} wake-on=$w"
+done'
+rsh_script() { local n=$1; shift; rsh "$n" "echo $(printf %s "$1" | base64 -w0) | base64 -d | bash"; }
+wake_iface() {   # wake_iface NODE -> "iface mac" of the port that will receive the magic packet (E4_WAKE_MACS="node03=aa:bb:.. node05=.." overrides the MAC)
+    local o r; r="$(rsh_script "$1" "$WAKE_PICK" 2> /dev/null)"
+    o="$(echo "${E4_WAKE_MACS:-}" | tr ' ,' '\n\n' | awk -F= -v n="$1" '$1 == n {print $2}')"
+    [ -n "$o" ] && r="${r%% *} $o"; echo "$r"
+}
+wake_mac() { wake_iface "$1" | awk '{print $2}'; }
+send_wake() {   # send_wake MAC. E4_WAKE_CMD overrides, with {MAC} replaced, e.g. 'wakeonlan -i 192.168.10.255 {MAC}'
+    local mac=$1
+    if [ -n "${E4_WAKE_CMD:-}" ]; then bash -c "${E4_WAKE_CMD//\{MAC\}/$mac}"
+    elif have wakeonlan; then wakeonlan -i 192.168.10.255 "$mac"
+    elif have etherwake; then sudo -n etherwake -i "$(cluster_if)" "$mac"
+    elif have ether-wake; then sudo -n ether-wake -i "$(cluster_if)" "$mac"
+    else return 1; fi
+}
+cmd_wolcheck() {
+    local n wi
+    if have wakeonlan || have etherwake || have ether-wake || [ -n "${E4_WAKE_CMD:-}" ]; then echo "  ok       wake tool on the head"; else echo "  PROBLEM  no wakeonlan/etherwake on the head (sudo apt install wakeonlan)"; fi
+    for n in $WORKERS; do
+        echo "== $n"; rsh_script "$n" "$NIC_INFO" 2> /dev/null
+        wi="$(wake_iface "$n")"; echo "  -> E4 will wake $n through ${wi% *} (${wi#* })"
+    done
+    echo; echo "wake-on: g = magic packets wake it, d = disabled (sudo ethtool -s IFACE wol g, and enable Wake-on-LAN in the BIOS). The wake port needs link=1 (cable in the switch)."
+    echo "A node whose cluster NIC is a USB adapter is woken through its built-in port (link=1). Override with E4_WAKE_MACS=\"node03=aa:bb:cc:dd:ee:ff\"."
+}
+cmd_woltest() {
+    local node="${1:-}" mac t0 i up=0
+    [ -n "$node" ] || die "usage: $0 woltest NODE"
+    mac="$(wake_mac "$node")"; [ -n "$mac" ] || die "cannot read $node's MAC"
+    say "WoL test on $node via ${mac} ($(wake_iface "$node" | cut -d' ' -f1)): shut down, wait, send the magic packet, time the boot"
+    if ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$node" 'sudo -n systemctl poweroff' > /dev/null 2>&1; then say "  $node is shutting down"
+    else ask_enter "  could not shut $node down over ssh: shut it down yourself, then press Enter: "; fi
+    for (( i = 0; i < 120; i++ )); do ping -c1 -W1 "$node" > /dev/null 2>&1 || break; sleep 1; done
+    ping -c1 -W1 "$node" > /dev/null 2>&1 && die "$node still answers ping"
+    say "  down. Waiting 30 s so it is fully off"; sleep 30
+    send_wake "$mac" > /dev/null 2>&1 || die "no way to send a magic packet"
+    t0="$(date +%s)"; say "  magic packet sent"
+    for (( i = 0; i < 180; i++ )); do ping -c1 -W1 "$node" > /dev/null 2>&1 && { up=1; break; }; sleep 1; done
+    [ "$up" = 1 ] && say "  RESULT: $node WOKE by itself, answering ping after $(( $(date +%s) - t0 ))s. E4 can use WoL for it." \
+                  || say "  RESULT: $node did NOT wake within 3 minutes: press its power button, and use the button for it in E4"
+}
+ 
 # ---------------------------------------------------------------- E4: boot time
 step_e4() {
-    local node rep t0 now tp="" ts="" tr="" m ok i
+    local node rep t0 now tp="" ts="" tr="" m ok i mac wokeby
     for node in ${*:-$WORKERS}; do
         for rep in $(seq "$E4_REPS"); do
             echo; say "E4 $node, boot $rep of $E4_REPS"
+            mac="$(wake_mac "$node")"   # read while the node is up
             if ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$node" 'sudo -n systemctl poweroff' > /dev/null 2>&1; then say "  $node is shutting down"
             else ask_enter "  could not shut $node down over ssh: power it off yourself, then press Enter: "; fi
             for (( i = 0; i < 120; i++ )); do ping -c1 -W1 "$node" > /dev/null 2>&1 || break; sleep 1; done
             ping -c1 -W1 "$node" > /dev/null 2>&1 && { say "  $node still answers after 2 minutes, skipping"; continue; }
-            ask_enter "  press the power button on $node and press Enter at the same moment: "
+            sleep 20   # let it settle fully off before waking it
+            if [ -n "$mac" ] && [ "${E4_WAKE:-1}" = 1 ] && send_wake "$mac" > /dev/null 2>&1; then wokeby=wol; say "  wake-on-LAN packet sent to $node ($mac)"
+            else wokeby=button; ask_enter "  press the power button on $node and press Enter at the same moment: "; fi
             t0="$(date +%s)"; tp=""; ts=""; tr=""
             while [ $(( $(date +%s) - t0 )) -lt "$E4_TIMEOUT" ]; do
                 now=$(( $(date +%s) - t0 ))
+                if [ "$wokeby" = wol ] && [ -z "$tp" ] && [ "$now" -ge 90 ]; then
+                    say "  no answer 90 s after the magic packet: this node cannot wake from WoL. Press its power button"
+                    ask_enter "  press the power button on $node and press Enter at the same moment: "; wokeby=button; t0="$(date +%s)"; now=0
+                fi
                 [ -z "$tp" ] && ping -c1 -W1 "$node" > /dev/null 2>&1 && { tp="$now"; say "  answers ping after ${tp}s"; }
                 if [ -n "$tp" ] && [ -z "$ts" ] && ssh -n -o BatchMode=yes -o ConnectTimeout=2 "$node" true > /dev/null 2>&1; then ts="$now"; say "  ssh answers after ${ts}s"; fi
                 if [ -n "$ts" ]; then
@@ -354,10 +421,14 @@ step_e4() {
                 sleep 1
             done
             if [ -n "$tr" ]; then
-                REC_HOST="$node" rec E4 "$node" boot_ping_s "$tp" s "boot=$rep"; REC_HOST="$node" rec E4 "$node" boot_ssh_s "$ts" s "boot=$rep"
-                REC_HOST="$node" rec E4 "$node" boot_ready_s "$tr" s "boot=$rep mounts=$(echo $E4_MOUNTS | tr ' ' '+')"
+                REC_HOST="$node" rec E4 "$node" boot_ping_s "$tp" s "boot=$rep via=$wokeby"; REC_HOST="$node" rec E4 "$node" boot_ssh_s "$ts" s "boot=$rep via=$wokeby"
+                REC_HOST="$node" rec E4 "$node" boot_ready_s "$tr" s "boot=$rep via=$wokeby mounts=$(echo $E4_MOUNTS | tr ' ' '+')"
                 say "  -> $node ready (ssh and $E4_MOUNTS mounted) after ${tr}s"
-            else REC_HOST="$node" rec E4 "$node" boot_failed 1 flag "boot=$rep not ready after ${E4_TIMEOUT}s"; say "  -> $node was not ready after ${E4_TIMEOUT}s"; fi
+            else
+                [ -n "$tp" ] && REC_HOST="$node" rec E4 "$node" boot_ping_s "$tp" s "boot=$rep (not ready)"
+                [ -n "$ts" ] && REC_HOST="$node" rec E4 "$node" boot_ssh_s "$ts" s "boot=$rep (not ready)"
+                REC_HOST="$node" rec E4 "$node" boot_failed 1 flag "boot=$rep not ready after ${E4_TIMEOUT}s (ping=${tp:-none} ssh=${ts:-none}; check E4_MOUNTS)"; say "  -> $node was not ready after ${E4_TIMEOUT}s"
+            fi
         done
     done
 }
@@ -447,9 +518,11 @@ cmd="${1:-}"; [ $# -gt 0 ] && shift
 case "$cmd" in
     check) load_facts; order_nodes; cmd_check ;;
     e1|e2|e3|e4|e12) run_series "$cmd" "$@" ;;
+    wolcheck) load_facts; cmd_wolcheck ;;
+    woltest) cmd_woltest "$@" ;;
     report) cmd_report "$@" ;;
     start) cmd_start "$@" ;;
     status) cmd_status ;; stop) cmd_stop ;; tail) cmd_tail ;;
-    "" | -h | --help) sed -n '2,31p' "$SELF" | sed 's/^# \{0,1\}//' ;;
+    "" | -h | --help) sed -n '2,33p' "$SELF" | sed 's/^# \{0,1\}//' ;;
     *) die "unknown command '$cmd' (check e1 e2 e3 e4 e12 report start status stop tail)" ;;
 esac

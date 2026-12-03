@@ -7,6 +7,7 @@
 #   		 c                     	runs series c tests (clusterbench.sh)
 #		 cs			runs series c with slurm (slurm_clusterbench.sh)
 #		 e			runs series e tests (energybench.sh)
+#		 f			runs series f tests (reqcheck.sh)
 #                start [--quick] b    	runs in background
 #                status | stop | tail	checks status of background testing
 #		 build-osu FILE		run once to build the osu microbenchmark
@@ -104,6 +105,9 @@ case "$cmd" in
     e)  # Series E needs you at the terminal (meters, plugs, power buttons), so it runs in the foreground
         exec bash "$DIR/energybench.sh" $QUICK_ARG "${@:-check}"
         ;;
+    f)  # Series F requirement checks: some steps are guided and need a terminal
+        exec bash "$DIR/reqcheck.sh" "${@:-safe}"
+        ;;
     build-osu)
 	build_osu "$@"
 	exit 0
@@ -113,7 +117,7 @@ case "$cmd" in
     stop)   stop; exit 0 ;;
     tail)   tail_log; exit 0 ;;
     "" | -h | --help)
-        echo "Usage: $0 {check|b|c|cs|e|start|status|stop|tail}   (cs = Series C through Slurm, e = Series E power: ./cluster.sh e e12|e3|e4|report ...)"
+        echo "Usage: $0 {check|b|c|cs|e|f|start|status|stop|tail}   (cs = Series C through Slurm, f = Series F requirement checks, e = Series E power: ./cluster.sh e e12|e3|e4|report ...)"
         exit 0
         ;;
     *) die "Unknown command '$cmd'" ;;

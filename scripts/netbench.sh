@@ -5,9 +5,9 @@
 #		./netbench.sh   b*		run only one test b1-b7
 #				all		run all 7 tests
 #				-- quick	quick smoke/breadth test
-
+ 
 set -uo pipefail
-
+ 
 # ------- Global Variables ----------------
 DATA="${DATA_DIR:-/data}"
 HOST="$(hostname -s)"
@@ -31,7 +31,7 @@ fi
 # mpi and library paths
 export PATH="/apps/openmpi/bin:$PATH"
 export LD_LIBRARY_PATH="/apps/openmpi/lib:/apps/openblas/lib:${LD_LIBRARY_PATH:-}"
-
+ 
 # ---------- Helper Functions -----------------
 say() { echo "[$(date +%H:%M:%S)] $*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -64,7 +64,7 @@ pingstat() {
             m = (NR%2) ? v[(NR+1)/2] : (v[NR/2] + v[NR/2+1])/2; i = int(NR*0.99 + 0.9999); if (i < 1) i = 1
             printf "%s %s %s %s %.1f\n", m, v[i], v[1], v[NR], 100*(sent-NR)/sent }'
 }
-
+ 
 dd_rate() { awk '/copied/{for (i=1; i<=NF; i++) if ($i == "s,") t=$(i-1); b=$1} END{if (t > 0) printf "%.1f", b/t/1048576}'; }
 # test network file share rate
 nfsbench() {
@@ -78,7 +78,7 @@ nfsbench() {
         clean) rm -rf "$f" "$f.d" ;;
     esac
 }
-
+ 
 lab() { echo "${LABEL:+label=$LABEL}"; }
 iperf_parse() { awk '/receiver/{for (i=1; i<=NF; i++) if ($i == "Mbits/sec") v=$(i-1); if ($1 == "[SUM]") s=v; else l=v} END{print (s != "" ? s : l)}'; }
 iperf_start() {
@@ -93,9 +93,9 @@ pairs_list() {
     for a in $WORKERS; do for b in $WORKERS; do [[ "$a" < "$b" ]] && echo "$a $b"; done; done
 }
 hosts_arg() { local n out=""; for n in "$@"; do out="${out:+$out,}$n:1"; done; echo "$out"; }
-osu_val() { mpirun $MPI_BASE --bind-to core --map-by node --host "$2" -np "$3" "$OSU/$1" -m "$4" 2> /dev/null | awk -v s="$4" '$1 == s {print $2}'; }
+osu_val() { mpirun $MPI_BASE --bind-to core --map-by node --host "$2" -np "$3" "$OSU/$1" -m "$4" < /dev/null 2> /dev/null | awk -v s="$4" '$1 == s {print $2}'; }
 need_osu() { [ -x "$OSU/pt2pt/osu_latency" ] || die "OSU micro-benchmarks are not built"; }
-
+ 
 rnode() {
     local f="$DATA/results/${1}_results.csv"
     [ -s "$f" ] || return 0
@@ -110,11 +110,10 @@ config_nodes() {   # only h<k> is needed here: the head plus the k fastest worke
     local k="${1#h}"
     echo "$HOST $(echo $ORDER | tr ' ' '\n' | head -n "$k" | tr '\n' ' ')"
 }
-
 # stop the iperf3 servers even if the run is stopped or fails
 trap 'iperf_stop' EXIT
 trap 'iperf_stop; exit 143' TERM INT
-
+ 
 # Testing Time
 # ---------------- Main -----------------
 step_b1() {
@@ -127,7 +126,7 @@ step_b1() {
         say "$n: $i link ${spd} Mb/s $dup usb_bus=$usb driver=$drv"
     done
 }
-
+ 
 step_b2() {
     local rep n P rev dir v
     iperf_start
@@ -140,7 +139,7 @@ step_b2() {
     done
     iperf_stop
 }
-
+ 
 ping_row() {
     local med p99 mn mx loss
     read -r med p99 mn mx loss <<< "$(rsh "$1" "$SELF pingstat $3 $PING_N" 2> /dev/null)"
@@ -151,13 +150,12 @@ ping_row() {
     rec B3 "$1 -> $2" packet_loss "$loss" % "n=$PING_N"
     say "B3 $1 -> $2: median ${med} ms, p99 ${p99} ms, loss ${loss}%"
 }
-
 step_b3() {
     local n a b
     for n in $WORKERS; do ping_row "$n" "$HOST" "$HEAD_IP"; done
     while read -r a b; do [ "$a" = "$HOST" ] || ping_row "$a" "$b" "$b"; done <<< "$(pairs_list)"
 }
-
+ 
 step_b4() {
     need_osu
     local rep a b v
@@ -170,7 +168,7 @@ step_b4() {
         done <<< "$(pairs_list)"
     done
 }
-
+ 
 step_b5() {
     need_osu; order_nodes
     local rep k n nodes prog size v nw=0
@@ -186,7 +184,7 @@ step_b5() {
         done
     done
 }
-
+ 
 step_b6() {
     local rep n i v sum j a b arr pids
     iperf_start
@@ -207,7 +205,7 @@ step_b6() {
     done
     iperf_stop
 }
-
+ 
 step_b7() {
     local rep n mode v unit sum pids
     for rep in $(seq "$NET_REPS"); do
@@ -221,12 +219,11 @@ step_b7() {
     done
     for n in $HOST $WORKERS; do rsh "$n" "$SELF nfsbench clean 0 0" > /dev/null 2>&1; done
 }
-
+ 
 cmd="${1:-}"; shift || true
 case "$cmd" in
     netinfo|pingstat|nfsbench) "$cmd" "$@"; exit $? ;;
     all) for s in b1 b2 b3 b4 b5 b6 b7; do say "===== $s ====="; "step_$s"; done; exit 0 ;;
-    b1|b2|b3|b4|b5|b6|b7) "step_$cmd"; exit 0 ;;
+    b[1-7]) for s in "$cmd" "$@"; do case "$s" in b[1-7]) say "===== $s ====="; "step_$s" ;; *) die "unknown step '$s' (b1..b7)" ;; esac; done; exit 0 ;;
     *) die "unknown command for series_b.sh: $cmd" ;;
 esac
-

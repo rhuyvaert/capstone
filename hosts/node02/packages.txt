@@ -5,6 +5,7 @@ dash
 diffutils
 docker.io
 efibootmgr
+ethtool
 findutils
 grep
 grub-efi-amd64

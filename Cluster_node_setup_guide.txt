@@ -26,7 +26,7 @@ Step 7. Run the script (sudo bash setup_worker_nfs.sh) and confirm access to the
 	Step 7A. run 'findmnt /home/clusteruser', 'findmnt /apps' and 'findmnt /data' to confirm all three NFS mounts are present. Note that /home itself is NOT a mount on the workers, only /home/clusteruser is, so 'findmnt /home' will always print nothing
 	Step 7B. run 'touch /data/test_node.txt && ls -ln /data' to confirm /data is writeable and the owner shows as 2001
 	Step 7C. run 'touch /apps/test' and confirm it FAILS. /apps is read-only on the workers by design
-	Step 7D. On the head and on every node, add the new node to /etc/hosts, and add it to ~/hostfile on the head. Keep the files identical everywhere. Adding a node should change only the hostfile, hosts and the Slurm config, nothing else
+	Step 7D. On the head and on every node, add the new node to /etc/hosts, and add it to ~/hostfile on the head. Keep the cluster entries (192.168.10.x names) identical on every node, but do NOT copy one node's whole /etc/hosts onto another: each machine has its own '127.0.1.1 <its own name>' line and that line must stay different. A copied line makes a name like node03 resolve to loopback on another node, which silently breaks tests (a ping to node03 was really a ping to itself). Check with 'getent ahostsv4 nodeXX' on every node: no cluster name should resolve to a 127.x address. Adding a node should change only the hostfile, hosts and the Slurm config, nothing else
 Step 8. Set up passwordless ssh
 	Step 8A. Copy the head node's ssh key for the admin account with 'ssh-copy-id rhuyvaer@192.168.10.x' and test it with 'ssh rhuyvaer@192.168.10.x "hostname"'
 	Step 8B. clusteruser's home is shared over NFS, so its keys already work on the new node as soon as /home/clusteruser is mounted. Log in to the head as clusteruser and run 'ssh nodeXX hostname' once and answer yes to the host key question. The benchmark scripts use ssh with BatchMode, so an unaccepted host key makes them fail
@@ -69,5 +69,6 @@ TROUBLESHOOTING (problems found while building the cluster)
 - MPI inside the Docker container fails to launch over ssh: Open MPI 5 uses plm_ssh_agent and PRTE_MCA_plm_ssh_agent, not the older names
 - A health check says /home did not return after a reboot: only /home/clusteruser is a mount on the workers, check that path instead
 - Scripts fail with ssh 255 or "host key verification failed": accept the host key once as clusteruser from the head (step 8B)
+- A latency or connection test between two nodes looks impossibly fast or fails oddly: the node's /etc/hosts has a wrong '127.0.1.1 <name>' line (copied from another node), so that name resolves to loopback. Run 'getent ahostsv4 nodeXX' on each node
 - Benchmark scripts run as rhuyvaer behave differently: run them as clusteruser. rhuyvaer asks for sudo passwords and is not in the docker group
 - Files created by Docker containers have the wrong owner: containers run as --user 2001:2001 so files match the cluster user

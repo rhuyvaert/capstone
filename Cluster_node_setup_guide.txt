@@ -1,38 +1,74 @@
+CLUSTER NODE SETUP GUIDE (updated December 5, 2026 with what was learned building and testing the cluster)
+Admin login is rhuyvaer (password sudo). Anything that runs benchmarks, Slurm jobs or Docker is run as clusteruser (UID 2001) from the head node, gameserver.
+ 
 Step 1. Ensure battery is removed if any and power and ethernet cables are securely inserted
+	Step 1A. If the node's cluster connection is a USB Ethernet adapter, also cable its built-in Ethernet port to the switch. The built-in port is the one used for Wake-On-LAN, because USB adapters usually cannot wake a machine that is fully powered off
 Step 2. Turn on computer and load into the BIOS.
 	Step 2A. Set PXE/Network Boot to ENABLED
 	Step 2B. Set Network Boot as first boot option
 	Step 2C. Set AC Recovery to ON to ensure device automatically powers on if power is lost once its restored
-	Step 2D. Set Wake-On-LAN to ENABLED
+	Step 2D. Set Wake-On-LAN to ENABLED (on laptops also look for a "wake from power off" or "wake on LAN from S5" option, and keep the charger connected)
 	Step 2E. Disable Wi-Fi and Bluetooth chips at the motherboard level to ensure they are completely disabled
 	Step 2F. Set Intel VT-x or AMD-V to ENABLED to allow VMs and hardware-accelerated workloads
 	Step 2G. Set fans to always on or performance mode
 	Step 2H. Set Power Management to highest performance setting
 	Step 2I. Set internal GPU allocated memory to lowest value to ensure RAM is allocated to CPU
 	Step 2J. DISABLE secure boot and fast boot
-	Step 2K. If there is an internal battery, set charge limit to 50% to prevent battery swelling
+	Step 2K. If there is an internal battery, remove it, or set the charge limit to 50% to prevent battery swelling
 Step 3. Restart Computer
 Step 4. Allow Ubuntu Auto-Installer to work
+	Step 4A. After the install, log in and run 'id clusteruser' and confirm it shows uid=2001. The same numeric ID on every node is what keeps file ownership correct over NFS
 Step 5. After successful install, restart computer and remove network boot from boot order, can wait on this if needed as script will default to local drive
-Step 6. Log into machine and secure copy the Worker Node Network Setup script to it
-	Step 6A. to log into the machine from the head node run command 'ip neigh show dev enp4s0' to find the IP for the newly added node
+Step 6. Log into machine and secure copy the Worker Node Network Setup script (setup_worker_nfs.sh) to it
+	Step 6A. to log into the machine from the head node run command 'ip neigh show dev enp4s0' to find the IP for the newly added node (use the name of the head's cluster-facing interface if yours differs)
 		then run SSH rhuyvaer@192.168.10.X where X is the specific subnet id of that node
-Step 7. Run the script and confirm access to Network File Share using command 'ping -c 4 192.168.10.1'
-	Step 7A. run the command 'df -h | grep /mnt/nfs' to confirm the NFS directory is mounted
-	Step 7B. run the command 'touch /mnt/nfs/test_node.txt && ls -la /mnt/nfs" to confirm the directory is writeable
-Step 8. Copy the head nodes ssh key to the worker node with the command 'ssh-copy-id rhuyvaer@192.168.10.x"
-	Step 8A. test the passwordless login works with command 'ssh rhuyvaer@192.168.10.x "hostname"'
-Step 9. Install and test MPI communication
-	Step 9A. On the worker node run the command 'sudo apt update && sudo apt install -y openmpi-bin libopenmpi-dev'
-	Step 9B. On the head node run a MPI test command 'mpirun -H 192.168.10.1,192.168.10.x -n 2 hostname'
+Step 7. Run the script (sudo bash setup_worker_nfs.sh) and confirm access to the shared storage using command 'ping -c 4 192.168.10.1'
+	Step 7A. run 'findmnt /home/clusteruser', 'findmnt /apps' and 'findmnt /data' to confirm all three NFS mounts are present. Note that /home itself is NOT a mount on the workers, only /home/clusteruser is, so 'findmnt /home' will always print nothing
+	Step 7B. run 'touch /data/test_node.txt && ls -ln /data' to confirm /data is writeable and the owner shows as 2001
+	Step 7C. run 'touch /apps/test' and confirm it FAILS. /apps is read-only on the workers by design
+	Step 7D. On the head and on every node, add the new node to /etc/hosts, and add it to ~/hostfile on the head. Keep the cluster entries (192.168.10.x names) identical on every node, but do NOT copy one node's whole /etc/hosts onto another: each machine has its own '127.0.1.1 <its own name>' line and that line must stay different. A copied line makes a name like node03 resolve to loopback on another node, which silently breaks tests (a ping to node03 was really a ping to itself). Check with 'getent ahostsv4 nodeXX' on every node: no cluster name should resolve to a 127.x address. Adding a node should change only the hostfile, hosts and the Slurm config, nothing else
+Step 8. Set up passwordless ssh
+	Step 8A. Copy the head node's ssh key for the admin account with 'ssh-copy-id rhuyvaer@192.168.10.x' and test it with 'ssh rhuyvaer@192.168.10.x "hostname"'
+	Step 8B. clusteruser's home is shared over NFS, so its keys already work on the new node as soon as /home/clusteruser is mounted. Log in to the head as clusteruser and run 'ssh nodeXX hostname' once and answer yes to the host key question. The benchmark scripts use ssh with BatchMode, so an unaccepted host key makes them fail
+	Step 8C. Allow clusteruser to power the node off and reboot it without a password (needed by the reboot and boot-time tests). On the new node, as rhuyvaer, run 'sudo visudo -f /etc/sudoers.d/clusteruser-power' and add the line 'clusteruser ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot' (check the path first with 'which systemctl'). For the Wake-On-LAN check also allow '/usr/sbin/ethtool' in /etc/sudoers.d/clusteruser-ethtool
+Step 9. MPI and the shared software (nothing to install on the node)
+	Step 9A. Open MPI 5.0.11 and OpenBLAS are built once and shared from /apps (/apps/openmpi and /apps/openblas), so do NOT apt install openmpi-bin or libopenmpi-dev. A system copy would conflict with the shared one
+	Step 9B. As clusteruser on the head, run the MPI test. The cluster flags matter, because the head has a second network card and without the pin MPI traffic can take the wrong one:
+		mpirun --prefix /apps/openmpi --mca btl_tcp_if_include 192.168.10.0/24 --mca oob_tcp_if_include 192.168.10.0/24 --host gameserver:1,nodeXX:1 -np 2 hostname
 Step 10. Install and configure Slurm
-	Step 10A. On the worker node run command 'sudo apt install -y slurmd slurmmachined' to install slurm
-	Step 10B. Copy the files /etc/slurm/slurm.conf and slurm.cert/munge.key to the worker node
-	Step 10C. Start and enable the daemon with commands 'sudo systemctl enable --now munge' and 'sudo systemctl enable --now slurmd'
-	Step 10D. update the config file on the head node with the worker nodes exact specs
-		Step 10D-1. commands to register and resume the node 'sudo scontrol reconfigure' 'sudo scontrol update NodeName=node1 State=RESUME' 'sinfo'
-Step 11. Execute a test Slurm job
+	Step 10A. On the worker node run 'sudo /apps/slurm/slurm_setup.sh node'. It installs slurmd, slurm-client and munge. The slurm-client package is required, without it srun fails with "srun: not found" inside batch jobs. The munge user (UID 2002) and slurm user (UID 2003) must have the same IDs on every node
+	Step 10B. Nothing to copy by hand: slurm.conf is shared from /apps/slurm/etc/slurm.conf, and the script installs the munge key. If the shared munge key was already removed with 'slurm_setup.sh cleanup', stage it again from the head first (run ./slurm_setup.sh with no arguments to see the head steps)
+	Step 10C. The script enables and starts munge and slurmd. Confirm with 'systemctl status munge slurmd'
+	Step 10D. Add the node to slurm.conf with its exact specs. On the new node run 'slurmd -C' and copy its CPUs, sockets, cores, threads and RealMemory into the node's NodeName line in /apps/slurm/etc/slurm.conf. The controller is pinned by address (SlurmctldHost=gameserver(192.168.10.1)) and each node needs the gameserver entry in /etc/hosts, otherwise it cannot find the controller
+		Step 10D-1. On the head run 'sudo systemctl restart slurmctld' (a new node needs a restart, a plain reconfigure is not always enough), then 'sudo scontrol update NodeName=node01 State=RESUME' and 'sinfo'
+Step 11. Execute a test Slurm job (as clusteruser, not rhuyvaer)
 	Step 11A. run the command 'srun -w node01 -N 1 hostname'
-	Step 11B. create a test file to test batch job
-	Step 11C. Submit the job and check output with commands 'sbatch /mnt/nfs/test_slurm.sh' and 'cat /mnt/nfs/poc_output.log'
-Step 12. take screenshots of all steps after step 3 to document everything
+	Step 11B. create a test file to test batch job, for example /data/test_slurm.sh containing '#!/bin/bash' and 'srun hostname'
+	Step 11C. Submit the job and check output with commands 'sbatch -o /data/poc_output.log /data/test_slurm.sh' and 'cat /data/poc_output.log'
+	Step 11D. Run './slurm_setup.sh check' as clusteruser for the full check. If nodes get stuck in COMPLETING, see the troubleshooting list at the end
+Step 12. Install Docker and deploy the benchmark image (the cluster is offline, so Docker comes from the head's own package repo)
+	Step 12A. From the head as clusteruser run the node step of dockerimg.sh for the new node (run ./dockerimg.sh with no arguments for the exact usage). It installs docker.io from the head's offline repo (/srv/www/cluster-repo), trusts the head's registry at 192.168.10.1:5000, adds clusteruser to the docker group and pulls the image hpl-bench:v1
+	Step 12B. Run the up and smoke steps of dockerimg.sh and confirm the smoke test passes. A "null byte" warning in the output is harmless
+	Step 12C. Confirm the image ID matches the head's ('docker image ls hpl-bench') and that 'docker version' shows the same engine on every node. The comparison needs identical images. The engine package on the workers was docker.io 29.1.3-0ubuntu4.1 when this was written
+	Step 12D. Security note: membership of the docker group is effectively root access. This is accepted here because the cluster network is isolated, and it should be stated as a limitation
+Step 13. Wake-On-LAN and power (for the boot-time test, so nobody has to walk to the machine)
+	Step 13A. On the head run './energybench.sh wolcheck'. For the new node it should list the port it will be woken through (the built-in port for nodes whose cluster NIC is USB) and 'wake-on=g'
+	Step 13B. If wake-on shows d, run 'sudo ethtool -s INTERFACE wol g' on the node, and make it permanent by adding 'wakeonlan: true' to that interface in the netplan file. Also confirm Wake-On-LAN is enabled in the BIOS (step 2D)
+	Step 13C. Run './energybench.sh woltest nodeXX' to confirm the node shuts down and wakes by itself
+Step 14. Verify the node and take its baseline
+	Step 14A. From the head run './cluster.sh check', then './reqcheck.sh safe' to confirm launch from the head only, shared files and ownership, no network exposure, and that the new node passes
+	Step 14B. Run the single-node baseline tests on the new node (Series A) so it has its own performance number before it joins cluster tests
+	Step 14C. Run ./sync.sh on the head so the new node's changes are captured in the GitHub repo
+Step 15. take screenshots of all steps after step 3 to document everything. To time the build for the evidence, use './reqcheck.sh fr2 start nodeXX' at the first boot, './reqcheck.sh fr2 step "what you did"' for each step (add --manual for anything not in this guide), and './reqcheck.sh fr2 stop' when a multi-node hello passes
+ 
+TROUBLESHOOTING (problems found while building the cluster)
+- slurmctld says "CLUSTER NAME MISMATCH": a stale file /var/spool/slurmctld/clustername from an earlier setup. Remove it and restart slurmctld
+- "srun: not found" inside an sbatch job: slurm-client is missing on the worker
+- A node cannot resolve gameserver, or jobs stick in COMPLETING: pin SlurmctldHost with the IP and add gameserver to the node's /etc/hosts. Clear stuck jobs with 'scancel JOBID'
+- docker push says HTTPS or DNS lookup failed: push to 127.0.0.1:5000 on the head and make sure /etc/hosts does not map the hostname to 127.0.0.1 in a way that confuses lookups. Workers pull from 192.168.10.1:5000
+- MPI inside the Docker container fails to launch over ssh: Open MPI 5 uses plm_ssh_agent and PRTE_MCA_plm_ssh_agent, not the older names
+- A health check says /home did not return after a reboot: only /home/clusteruser is a mount on the workers, check that path instead
+- Scripts fail with ssh 255 or "host key verification failed": accept the host key once as clusteruser from the head (step 8B)
+- A latency or connection test between two nodes looks impossibly fast or fails oddly: the node's /etc/hosts has a wrong '127.0.1.1 <name>' line (copied from another node), so that name resolves to loopback. Run 'getent ahostsv4 nodeXX' on each node
+- Benchmark scripts run as rhuyvaer behave differently: run them as clusteruser. rhuyvaer asks for sudo passwords and is not in the docker group
+- Files created by Docker containers have the wrong owner: containers run as --user 2001:2001 so files match the cluster user

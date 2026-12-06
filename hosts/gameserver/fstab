@@ -18,3 +18,4 @@ UUID=3ffa9207-ac52-4f78-9f86-98131a210523 /mnt/nextcloud_data ext4 defaults 0 0
 /export/home /home none bind 0 0
 /export/apps /apps none bind 0 0
 /export/data /data none bind 0 0
+UUID=708678d4-92c6-4465-a5c4-19bc598273cb /mnt/backups ext4 defaults,nofail 0 2

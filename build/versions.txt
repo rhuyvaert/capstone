@@ -1,4 +1,4 @@
-# Build record, generated 2026-12-05
+# Build record, generated 2026-12-06
 ## OpenMPI
                 Open MPI: 5.0.11
   Configure command line: '--prefix=/apps/openmpi' '--with-pmix' '--with-libevent'

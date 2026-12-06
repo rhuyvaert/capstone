@@ -6,4 +6,5 @@ TARGET                SOURCE                                          FSTYPE  OP
 ├─/boot               /dev/sdc2                                       ext4    rw,relatime
 │ └─/boot/efi         /dev/sdc1                                       vfat    rw,relatime,fmask=0022,dmask=0022,codepage=437,iocharset=iso8859-1,shortname=mixed,errors=remount-ro
 ├─/mnt/nextcloud_data /dev/md0                                        ext4    rw,relatime
-└─/srv/nfs/ubuntu-iso /dev/loop0                                      iso9660 ro,relatime,nojoliet,check=s,map=n,blocksize=2048,iocharset=utf8
+├─/srv/nfs/ubuntu-iso /dev/loop0                                      iso9660 ro,relatime,nojoliet,check=s,map=n,blocksize=2048,iocharset=utf8
+└─/mnt/backups        /dev/sda1                                       ext4    rw,relatime
